@@ -44,6 +44,7 @@ def train(args: argparse.Namespace) -> None:
         num_workers=args.num_workers,
         val_split=args.val_split,
         seed=args.seed,
+        use_augmentation=args.use_augmentation,
     )
     dm.setup("fit")
 
@@ -71,7 +72,7 @@ def train(args: argparse.Namespace) -> None:
 
     ckpt_cb = ModelCheckpoint(
         dirpath=str(out_dir / "checkpoints"),
-        filename="bert-mlm-{epoch:02d}-{val_abs_acc:.4f}",
+        filename="bert-mlm-{epoch:02d}-{val_overall_score:.4f}-{val_abs_acc:.4f}-{val_rel_acc:.4f}",
         save_top_k=1,
         monitor="val_abs_acc",
         mode="max",
@@ -91,6 +92,7 @@ def train(args: argparse.Namespace) -> None:
         "best_checkpoint": ckpt_cb.best_model_path,
         "vocab_path": str(vocab_path),
         "max_length": args.max_length,
+        "use_augmentation": args.use_augmentation,
     }
     with open(out_dir / "train_metadata.json", "w", encoding="utf-8") as f:
         json.dump(metadata, f, ensure_ascii=True, indent=2)
@@ -157,18 +159,20 @@ def build_parser() -> argparse.ArgumentParser:
     train_p.add_argument("--val-split", type=float, default=0.1)
     train_p.add_argument("--seed", type=int, default=42)
     train_p.add_argument("--max-epochs", type=int, default=50)
-    train_p.add_argument("--learning-rate", type=float, default=3e-4)
-    train_p.add_argument("--weight-decay", type=float, default=0.01)
+    train_p.add_argument("--learning-rate", type=float, default=1e-4)
+    train_p.add_argument("--weight-decay", type=float, default=0.05)
     train_p.add_argument("--warmup-ratio", type=float, default=0.1)
     train_p.add_argument("--hidden-size", type=int, default=512)
     train_p.add_argument("--num-hidden-layers", type=int, default=4)
     train_p.add_argument("--num-attention-heads", type=int, default=4)
     train_p.add_argument("--intermediate-size", type=int, default=1024)
-    train_p.add_argument("--dropout-prob", type=float, default=0.1)
+    train_p.add_argument("--dropout-prob", type=float, default=0.2)
+    train_p.add_argument("--num-bpr-negatives", type=int, default=8)
     train_p.add_argument("--gradient-clip-val", type=float, default=1.0)
     train_p.add_argument("--accelerator", type=str, default="auto")
     train_p.add_argument("--devices", type=str, default="auto")
     train_p.add_argument("--precision", type=str, default="32-true")
+    train_p.add_argument("--use-augmentation", action="store_true")
 
     pred_p = sub.add_parser("predict", help="Run prediction on masked sentences")
     pred_p.add_argument("--train-file", type=str, default="train.txt")
@@ -178,7 +182,7 @@ def build_parser() -> argparse.ArgumentParser:
     pred_p.add_argument("--vocab-file", type=str, required=True)
     pred_p.add_argument("--output-file", type=str, default="outputs/validation_predictions.txt")
     pred_p.add_argument("--batch-size", type=int, default=128)
-    pred_p.add_argument("--max-length", type=int, default=64)
+    pred_p.add_argument("--max-length", type=int, default=128)
     pred_p.add_argument("--num-workers", type=int, default=4)
     pred_p.add_argument("--accelerator", type=str, default="auto")
     pred_p.add_argument("--devices", type=str, default="auto")

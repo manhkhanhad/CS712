@@ -2,7 +2,7 @@ import json
 import os
 import random
 from dataclasses import dataclass
-from typing import Dict, Iterable, List, Optional, Sequence, Set
+from typing import Dict, Iterable, List, Optional, Sequence, Set, Tuple
 
 import torch
 from torch.utils.data import DataLoader, Dataset
@@ -104,11 +104,15 @@ class MaskedLMTrainDataset(Dataset):
         vocab: Dict[str, int],
         eligible_ids: Set[int],
         max_length: int,
+        use_augmentation: bool = False,
+        min_crop_body_len: int = 8,
         mask_prob: float = 0.8,
         random_replace_prob: float = 0.1,
     ) -> None:
         self.vocab = vocab
         self.max_length = max_length
+        self.use_augmentation = use_augmentation
+        self.min_crop_body_len = min_crop_body_len
         self.eligible_ids = eligible_ids
         self.mask_prob = mask_prob
         self.random_replace_prob = random_replace_prob
@@ -121,15 +125,44 @@ class MaskedLMTrainDataset(Dataset):
 
         self.encoded: List[List[int]] = []
         self.mask_candidates: List[List[int]] = []
+        self.augment_center_pos: List[Optional[int]] = []
         for line in lines:
             ids = encode_sentence(sentence_tokens(line), vocab=vocab, unk_id=self.unk_id)
             ids = ids[: max_length - 2]
             full_ids = [self.cls_id] + ids + [self.sep_id]
             eligible_positions = [p for p in range(1, len(full_ids) - 1) if full_ids[p] in self.eligible_ids]
             # Only keep samples where masking target is in eligible tokens.
-            if eligible_positions:
+            if not eligible_positions:
+                continue
+
+            if self.use_augmentation:
+                for pos in eligible_positions:
+                    self.encoded.append(full_ids)
+                    self.mask_candidates.append([pos])
+                    self.augment_center_pos.append(pos)
+            else:
                 self.encoded.append(full_ids)
                 self.mask_candidates.append(eligible_positions)
+                self.augment_center_pos.append(None)
+
+    def _crop_around_position(self, full_ids: List[int], center_pos: int) -> Tuple[List[int], int]:
+        max_body_len = self.max_length - 2
+        body = full_ids[1:-1]
+        body_len = len(body)
+        center_body = center_pos - 1
+        upper_len = min(max_body_len, body_len)
+        lower_len = min(max(self.min_crop_body_len, 1), upper_len)
+        crop_len = random.randint(lower_len, upper_len)
+
+        start_min = max(0, center_body - crop_len + 1)
+        start_max = min(center_body, body_len - crop_len)
+        start = random.randint(start_min, start_max)
+        end = start + crop_len
+
+        cropped_body = body[start:end]
+        cropped_center_pos = 1 + (center_body - start)
+        cropped_full = [self.cls_id] + cropped_body + [self.sep_id]
+        return cropped_full, cropped_center_pos
 
     def __len__(self) -> int:
         return len(self.encoded)
@@ -138,10 +171,14 @@ class MaskedLMTrainDataset(Dataset):
         return random.choice(self.mask_candidates[idx])
 
     def __getitem__(self, idx: int) -> Batch:
-        ids = self.encoded[idx][:]
-        labels = [-100] * len(ids)
+        center_pos = self.augment_center_pos[idx]
+        if self.use_augmentation and center_pos is not None:
+            ids, mask_pos = self._crop_around_position(self.encoded[idx], center_pos)
+        else:
+            ids = self.encoded[idx][:]
+            mask_pos = self._pick_mask_position(idx)
 
-        mask_pos = self._pick_mask_position(idx)
+        labels = [-100] * len(ids)
         original = ids[mask_pos]
         labels[mask_pos] = original
 
@@ -198,6 +235,7 @@ class MLMDataModule(BaseMLMDataModule):
         num_workers: int = 4,
         val_split: float = 0.1,
         seed: int = 42,
+        use_augmentation: bool = False,
         vocab_path: Optional[str] = None,
     ) -> None:
         super().__init__()
@@ -209,6 +247,7 @@ class MLMDataModule(BaseMLMDataModule):
         self.num_workers = num_workers
         self.val_split = val_split
         self.seed = seed
+        self.use_augmentation = use_augmentation
         self.vocab_path = vocab_path
 
         self.vocab: Dict[str, int] = {}
@@ -261,12 +300,14 @@ class MLMDataModule(BaseMLMDataModule):
                 vocab=self.vocab,
                 eligible_ids=self.eligible_ids,
                 max_length=self.max_length,
+                use_augmentation=self.use_augmentation,
             )
             self.val_ds = MaskedLMTrainDataset(
                 lines=val_lines,
                 vocab=self.vocab,
                 eligible_ids=self.eligible_ids,
                 max_length=self.max_length,
+                use_augmentation=False,
             )
             if len(self.train_ds) == 0:
                 raise ValueError("No training samples contain tokens from eligible_file after preprocessing.")
