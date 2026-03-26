@@ -45,6 +45,7 @@ def train(args: argparse.Namespace) -> None:
         val_split=args.val_split,
         seed=args.seed,
         use_augmentation=args.use_augmentation,
+        multi_mask_ratio=args.multi_mask_ratio,
     )
     dm.setup("fit")
 
@@ -173,6 +174,8 @@ def build_parser() -> argparse.ArgumentParser:
     train_p.add_argument("--devices", type=str, default="auto")
     train_p.add_argument("--precision", type=str, default="32-true")
     train_p.add_argument("--use-augmentation", action="store_true")
+    train_p.add_argument("--multi-mask-ratio", type=float, default=0.0,
+                         help="Fraction of other eligible positions to additionally mask per sample (0=disabled)")
 
     pred_p = sub.add_parser("predict", help="Run prediction on masked sentences")
     pred_p.add_argument("--train-file", type=str, default="train.txt")

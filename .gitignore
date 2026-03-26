@@ -1,3 +1,5 @@
 outputs/
 lightning_logs/
 __pycache__/
+*.db
+.DS_Store

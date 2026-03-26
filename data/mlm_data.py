@@ -108,6 +108,7 @@ class MaskedLMTrainDataset(Dataset):
         min_crop_body_len: int = 8,
         mask_prob: float = 0.8,
         random_replace_prob: float = 0.1,
+        multi_mask_ratio: float = 0.0,
     ) -> None:
         self.vocab = vocab
         self.max_length = max_length
@@ -116,6 +117,7 @@ class MaskedLMTrainDataset(Dataset):
         self.eligible_ids = eligible_ids
         self.mask_prob = mask_prob
         self.random_replace_prob = random_replace_prob
+        self.multi_mask_ratio = multi_mask_ratio
 
         self.unk_id = vocab[UNK_TOKEN]
         self.cls_id = vocab[CLS_TOKEN]
@@ -188,6 +190,21 @@ class MaskedLMTrainDataset(Dataset):
         elif r < self.mask_prob + self.random_replace_prob:
             ids[mask_pos] = random.choice(self.non_special_ids)
 
+        # Multi-mask: additionally mask a fraction of other eligible positions
+        if self.multi_mask_ratio > 0.0:
+            other_eligible = [
+                p for p in range(1, len(ids) - 1)
+                if p != mask_pos and ids[p] in self.eligible_ids
+            ]
+            k = max(1, round(len(other_eligible) * self.multi_mask_ratio))
+            for p in random.sample(other_eligible, min(k, len(other_eligible))):
+                labels[p] = ids[p]
+                r2 = random.random()
+                if r2 < self.mask_prob:
+                    ids[p] = self.mask_id
+                elif r2 < self.mask_prob + self.random_replace_prob:
+                    ids[p] = random.choice(self.non_special_ids)
+
         input_ids = torch.tensor(ids, dtype=torch.long)
         attention_mask = torch.ones_like(input_ids)
         labels_t = torch.tensor(labels, dtype=torch.long)
@@ -236,6 +253,7 @@ class MLMDataModule(BaseMLMDataModule):
         val_split: float = 0.1,
         seed: int = 42,
         use_augmentation: bool = False,
+        multi_mask_ratio: float = 0.0,
         vocab_path: Optional[str] = None,
     ) -> None:
         super().__init__()
@@ -248,6 +266,7 @@ class MLMDataModule(BaseMLMDataModule):
         self.val_split = val_split
         self.seed = seed
         self.use_augmentation = use_augmentation
+        self.multi_mask_ratio = multi_mask_ratio
         self.vocab_path = vocab_path
 
         self.vocab: Dict[str, int] = {}
@@ -301,6 +320,7 @@ class MLMDataModule(BaseMLMDataModule):
                 eligible_ids=self.eligible_ids,
                 max_length=self.max_length,
                 use_augmentation=self.use_augmentation,
+                multi_mask_ratio=self.multi_mask_ratio,
             )
             self.val_ds = MaskedLMTrainDataset(
                 lines=val_lines,

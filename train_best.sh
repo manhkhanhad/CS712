@@ -1,0 +1,17 @@
+python main.py train \
+  --train-file phase_1_data/train.txt \
+  --eligible-file phase_1_data/vocab_eligible.txt \
+  --hidden-size 512 \
+  --num-hidden-layers 4 \
+  --num-attention-heads 8 \
+  --intermediate-size 1024 \
+  --max-length 128 \
+  --learning-rate 1.43e-04 \
+  --weight-decay 0.0807 \
+  --warmup-ratio 0.0800 \
+  --dropout-prob 0.2028 \
+  --use-augmentation \
+  --multi-mask-ratio 0.3 \
+  --num-workers 0 \
+  --max-epochs 50 \
+  --output-dir outputs/best
