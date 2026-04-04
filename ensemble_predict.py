@@ -27,8 +27,10 @@ REPO_DIR       = Path(__file__).parent
 VOCAB_PATH     = REPO_DIR / "outputs/best/vocab.json"
 TRAIN_FILE     = REPO_DIR / "phase_1_data/train.txt"
 ELIGIBLE_FILE  = REPO_DIR / "phase_1_data/vocab_eligible.txt"
-PREDICT_FILE   = REPO_DIR / "phase_1_data/validation.txt"
-OUTPUT_FILE    = REPO_DIR / "outputs/validation_predictions_ensemble.txt"
+# PREDICT_FILE   = REPO_DIR / "phase_1_data/validation.txt"
+PREDICT_FILE   = REPO_DIR / "phase_2_data/test.txt"
+# OUTPUT_FILE    = REPO_DIR / "outputs/validation_predictions_ensemble.txt"
+OUTPUT_FILE    = REPO_DIR / "outputs/test_predictions_ensemble.txt"
 MAX_LENGTH     = 128
 BATCH_SIZE     = 64
 
@@ -48,6 +50,8 @@ CHECKPOINTS = [
     "outputs/trial_7/checkpoints/bert-mlm-epoch=19-val_overall_score=0.0000-val_abs_acc=0.2506-val_rel_acc=0.6886.ckpt",          # new trial_7, abs=0.2506
     # --- new sweep (multi-mask-ratio=0.5) ---
     "outputs/trial_1/checkpoints/bert-mlm-epoch=16-val_overall_score=0.0000-val_abs_acc=0.2581-val_rel_acc=0.6943.ckpt",          # mm=0.5 trial_1, abs=0.2581
+    "outputs/trial_0/checkpoints/bert-mlm-epoch=16-val_overall_score=0.0000-val_abs_acc=0.2436-val_rel_acc=0.6905.ckpt",          # mm=0.5 trial_0, abs=0.2436
+    "outputs/trial_3/checkpoints/bert-mlm-epoch=06-val_overall_score=0.0000-val_abs_acc=0.2251-val_rel_acc=0.6844.ckpt",          # mm=0.5 trial_3, abs=0.2251
 ]
 
 
